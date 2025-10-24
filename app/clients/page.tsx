@@ -1,0 +1,514 @@
+"use client"
+
+import { useState, useEffect } from "react"
+import { motion } from "framer-motion"
+import {
+  Users,
+  Plus,
+  Search,
+  MoreHorizontal,
+  Edit,
+  Trash2,
+  Eye,
+  Building,
+  Mail,
+  Phone,
+  MapPin,
+  Download,
+  Upload,
+} from "lucide-react"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Badge } from "@/components/ui/badge"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { ParticleBackground } from "@/components/particle-background"
+import { BreadcrumbNav } from "@/components/breadcrumb-nav"
+import { FloatingActionButton } from "@/components/floating-action-button"
+import { AddClientModal, ViewClientModal, EditClientModal } from "@/components/modal-system"
+import { toast } from "@/components/toast-system"
+import { Loader2 } from "lucide-react"
+import { useData } from "@/contexts/DataContext"
+
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.1,
+    },
+  },
+}
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: { opacity: 1, y: 0 },
+}
+
+interface Client {
+  _id: string
+  name: string
+  email: string
+  phone: string
+  category: "Enterprise" | "SMB" | "Startup"
+  type: string
+  status: "Active" | "Pending" | "Inactive"
+  revenue: number
+  location: string
+}
+
+export default function ClientManagement() {
+  const { clients, loading, deleteClient: removeClient, searchClients, refreshDashboard, refreshItems } = useData()
+  const [searchTerm, setSearchTerm] = useState("")
+  const [selectedView, setSelectedView] = useState("list")
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [showViewModal, setShowViewModal] = useState(false)
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [selectedClient, setSelectedClient] = useState<Client | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState<string | null>(null)
+
+  // Handle modal close
+  const handleModalClose = () => {
+    setShowAddModal(false)
+  }
+
+  // Handle view client
+  const handleViewClient = (client: Client) => {
+    setSelectedClient(client)
+    setShowViewModal(true)
+  }
+
+  // Handle edit client
+  const handleEditClient = (client: Client) => {
+    setSelectedClient(client)
+    setShowEditModal(true)
+  }
+
+  // Use cached data with client-side search
+  const filteredClients = searchClients(searchTerm)
+
+  // Delete client
+  const handleDelete = async (clientId: string, clientName: string) => {
+    if (!confirm(`Are you sure you want to delete ${clientName}?`)) return
+
+    try {
+      setDeleteLoading(clientId)
+      const response = await fetch(`/api/clients/${clientId}`, {
+        method: "DELETE",
+      })
+
+      const data = await response.json()
+
+      if (data.success) {
+        // Remove from cache and refresh dashboard
+        removeClient(clientId)
+        refreshDashboard()
+        // Also refresh items since items associated with this client were deleted
+        refreshItems()
+        const itemsDeleted = data.deletedItemsCount || 0
+        toast.success("Success", `Client deleted successfully. ${itemsDeleted} associated items also deleted.`)
+      } else {
+        toast.error("Error", data.error || "Failed to delete client")
+      }
+    } catch (error) {
+      console.error("Error deleting client:", error)
+      toast.error("Error", "Failed to delete client")
+    } finally {
+      setDeleteLoading(null)
+    }
+  }
+
+  const handleExport = () => {
+    toast.success("Export Started", "Client data is being exported to CSV")
+  }
+
+  const handleImport = () => {
+    toast.info("Import Ready", "Select a CSV file to import client data")
+  }
+
+  // Format revenue for display
+  const formatRevenue = (revenue: number) => {
+    if (revenue >= 1000) {
+      return `$${(revenue / 1000).toFixed(0)}K`
+    }
+    return `$${revenue.toLocaleString()}`
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 relative overflow-hidden">
+      <ParticleBackground />
+
+      <div className="absolute inset-0 bg-[url('data:image/svg+xml,%3Csvg%20width%3D%2260%22%20height%3D%2260%22%20viewBox%3D%220%200%2060%2060%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Cg%20fill%3D%22none%22%20fillRule%3D%22evenodd%22%3E%3Cg%20fill%3D%22%25239C92AC%22%20fillOpacity%3D%220.05%22%3E%3Ccircle%20cx%3D%2230%22%20cy%3D%2230%22%20r%3D%221%22/%3E%3C/g%3E%3C/g%3E%3C/svg%3E')] opacity-20" />
+
+      <motion.div
+        className="relative z-10 p-6 space-y-8"
+        variants={containerVariants}
+        initial="hidden"
+        animate="visible"
+      >
+        {/* Breadcrumb */}
+        <motion.div variants={itemVariants}>
+          <BreadcrumbNav />
+        </motion.div>
+
+        {/* Header */}
+        <motion.div variants={itemVariants} className="flex items-center justify-between">
+          <div>
+            <h1 className="text-4xl font-bold bg-gradient-to-r from-white to-gray-300 bg-clip-text text-transparent">
+              Client Management
+            </h1>
+            <p className="text-gray-400 mt-2">Manage your client relationships and data</p>
+          </div>
+          <div className="flex items-center gap-4">
+            <Button
+              variant="outline"
+              onClick={handleImport}
+              className="border-white/20 text-white hover:bg-white/10 bg-transparent"
+            >
+              <Upload className="w-4 h-4 mr-2" />
+              Import
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handleExport}
+              className="border-white/20 text-white hover:bg-white/10 bg-transparent"
+            >
+              <Download className="w-4 h-4 mr-2" />
+              Export
+            </Button>
+            <Button
+              onClick={() => setShowAddModal(true)}
+              className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 border-0"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Add Client
+            </Button>
+          </div>
+        </motion.div>
+
+        {/* Search and Controls */}
+        <motion.div variants={itemVariants} className="flex items-center gap-4">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+            <Input
+              placeholder="Search clients..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10 bg-white/5 border-white/20 text-white placeholder:text-gray-400 focus:border-purple-500"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant={selectedView === "list" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedView("list")}
+              className={
+                selectedView === "list"
+                  ? "bg-purple-600 hover:bg-purple-700"
+                  : "border-white/20 text-white hover:bg-white/10"
+              }
+            >
+              List View
+            </Button>
+            <Button
+              variant={selectedView === "grid" ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedView("grid")}
+              className={
+                selectedView === "grid"
+                  ? "bg-purple-600 hover:bg-purple-700"
+                  : "border-white/20 text-white hover:bg-white/10"
+              }
+            >
+              Grid View
+            </Button>
+          </div>
+        </motion.div>
+
+        {/* Loading State */}
+        {loading ? (
+          <motion.div variants={itemVariants} className="flex items-center justify-center py-20">
+            <Loader2 className="w-8 h-8 text-purple-400 animate-spin" />
+          </motion.div>
+        ) : clients.length === 0 ? (
+          <motion.div variants={itemVariants}>
+            <Card className="border-0 bg-white/5 backdrop-blur-xl">
+              <CardContent className="py-20 text-center">
+                <Users className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                <h3 className="text-xl font-semibold text-white mb-2">No clients found</h3>
+                <p className="text-gray-400 mb-6">
+                  {searchTerm ? "Try adjusting your search" : "Get started by adding your first client"}
+                </p>
+                {!searchTerm && (
+                  <Button
+                    onClick={() => setShowAddModal(true)}
+                    className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 border-0"
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Add Your First Client
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+        ) : selectedView === "list" ? (
+          <motion.div variants={itemVariants}>
+            <Card className="border-0 bg-white/5 backdrop-blur-xl">
+              <CardHeader>
+                <CardTitle className="text-white flex items-center gap-2">
+                  <Users className="w-5 h-5 text-blue-400" />
+                  Client Directory ({filteredClients.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-white/10 hover:bg-white/5">
+                      <TableHead className="text-gray-300">Client</TableHead>
+                      <TableHead className="text-gray-300">Contact</TableHead>
+                      <TableHead className="text-gray-300">Category</TableHead>
+                      <TableHead className="text-gray-300">Status</TableHead>
+                      <TableHead className="text-gray-300">Revenue</TableHead>
+                      <TableHead className="text-gray-300">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredClients.map((client, index) => (
+                      <motion.tr
+                        key={client._id}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: index * 0.1 }}
+                        whileHover={{ backgroundColor: "rgba(255, 255, 255, 0.05)" }}
+                        className="border-white/10 hover:bg-white/5 transition-colors cursor-pointer"
+                      >
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <motion.div
+                              whileHover={{ scale: 1.1, rotate: 5 }}
+                              className="w-10 h-10 bg-gradient-to-br from-purple-500 to-cyan-500 rounded-lg flex items-center justify-center"
+                            >
+                              <Building className="w-5 h-5 text-white" />
+                            </motion.div>
+                            <div>
+                              <div className="text-white font-medium">{client.name}</div>
+                              <div className="text-gray-400 text-sm flex items-center gap-1">
+                                <MapPin className="w-3 h-3" />
+                                {client.location}
+                              </div>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            <div className="text-white text-sm flex items-center gap-2">
+                              <Mail className="w-3 h-3 text-gray-400" />
+                              {client.email}
+                            </div>
+                            <div className="text-gray-400 text-sm flex items-center gap-2">
+                              <Phone className="w-3 h-3" />
+                              {client.phone}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            <Badge variant="outline" className="border-blue-500/30 text-blue-400 bg-blue-500/10">
+                              {client.category}
+                            </Badge>
+                            <div className="text-gray-400 text-sm">{client.type}</div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant="outline"
+                            className={
+                              client.status === "Active"
+                                ? "border-emerald-500/30 text-emerald-400 bg-emerald-500/10"
+                                : "border-yellow-500/30 text-yellow-400 bg-yellow-500/10"
+                            }
+                          >
+                            {client.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="text-white font-medium">{formatRevenue(client.revenue)}</div>
+                        </TableCell>
+                        <TableCell>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-gray-400 hover:text-white hover:bg-white/10"
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent className="bg-slate-800 border-white/20">
+                              <DropdownMenuItem
+                                className="text-white hover:bg-white/10"
+                                onClick={() => handleViewClient(client)}
+                              >
+                                <Eye className="w-4 h-4 mr-2" />
+                                View Details
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="text-white hover:bg-white/10"
+                                onClick={() => handleEditClient(client)}
+                              >
+                                <Edit className="w-4 h-4 mr-2" />
+                                Edit Client
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="text-red-400 hover:bg-red-500/10"
+                                onClick={() => handleDelete(client._id, client.name)}
+                                disabled={deleteLoading === client._id}
+                              >
+                                {deleteLoading === client._id ? (
+                                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-4 h-4 mr-2" />
+                                )}
+                                Delete
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      </motion.tr>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </motion.div>
+        ) : (
+          <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredClients.map((client, index) => (
+              <motion.div
+                key={client._id}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.1 }}
+                whileHover={{ scale: 1.02, y: -5 }}
+                className="cursor-pointer"
+              >
+                <Card className="border-0 bg-white/5 backdrop-blur-xl hover:bg-white/10 transition-all h-full">
+                  <CardHeader className="pb-4">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center gap-3">
+                        <motion.div
+                          whileHover={{ scale: 1.1, rotate: 5 }}
+                          className="w-12 h-12 bg-gradient-to-br from-purple-500 to-cyan-500 rounded-xl flex items-center justify-center"
+                        >
+                          <Building className="w-6 h-6 text-white" />
+                        </motion.div>
+                        <div>
+                          <CardTitle className="text-white text-lg">{client.name}</CardTitle>
+                          <p className="text-gray-400 text-sm">{client.type}</p>
+                        </div>
+                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-gray-400 hover:text-white hover:bg-white/10"
+                          >
+                            <MoreHorizontal className="w-4 h-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="bg-slate-800 border-white/20">
+                          <DropdownMenuItem
+                            className="text-white hover:bg-white/10"
+                            onClick={() => handleViewClient(client)}
+                          >
+                            <Eye className="w-4 h-4 mr-2" />
+                            View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-white hover:bg-white/10"
+                            onClick={() => handleEditClient(client)}
+                          >
+                            <Edit className="w-4 h-4 mr-2" />
+                            Edit Client
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-red-400 hover:bg-red-500/10"
+                            onClick={() => handleDelete(client._id, client.name)}
+                            disabled={deleteLoading === client._id}
+                          >
+                            {deleteLoading === client._id ? (
+                              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-4 h-4 mr-2" />
+                            )}
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 text-sm">
+                        <Mail className="w-4 h-4 text-gray-400" />
+                        <span className="text-gray-300">{client.email}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-sm">
+                        <Phone className="w-4 h-4 text-gray-400" />
+                        <span className="text-gray-300">{client.phone}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-sm">
+                        <MapPin className="w-4 h-4 text-gray-400" />
+                        <span className="text-gray-300">{client.location}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <Badge
+                        variant="outline"
+                        className={
+                          client.status === "Active"
+                            ? "border-emerald-500/30 text-emerald-400 bg-emerald-500/10"
+                            : "border-yellow-500/30 text-yellow-400 bg-yellow-500/10"
+                        }
+                      >
+                        {client.status}
+                      </Badge>
+                      <div className="text-white font-bold">{formatRevenue(client.revenue)}</div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            ))}
+          </motion.div>
+        )}
+      </motion.div>
+
+      {/* Floating Action Button */}
+      <FloatingActionButton
+        onAddClient={() => setShowAddModal(true)}
+        onAddItem={() => toast.info("Add Item", "Navigate to Items page to add new items")}
+      />
+
+      {/* Add Client Modal */}
+      <AddClientModal isOpen={showAddModal} onClose={handleModalClose} />
+
+      {/* View Client Modal */}
+      <ViewClientModal 
+        isOpen={showViewModal} 
+        onClose={() => setShowViewModal(false)} 
+        client={selectedClient} 
+      />
+
+      {/* Edit Client Modal */}
+      <EditClientModal 
+        isOpen={showEditModal} 
+        onClose={() => setShowEditModal(false)} 
+        client={selectedClient} 
+      />
+    </div>
+  )
+}
