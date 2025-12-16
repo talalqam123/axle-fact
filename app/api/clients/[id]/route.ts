@@ -130,11 +130,42 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       return NextResponse.json({ success: false, error: "Client not found" }, { status: 404 })
     }
 
-    // Cascade delete: Delete all items associated with this client
-    const Item = (await import("@/models/Item")).default
-    const deletedItems = await Item.deleteMany({ clientId: id, userId: session.user.id })
+    // REFERENTIAL INTEGRITY CHECKS
+    // Check if client is used in any contracts
+    const Contract = (await import("@/models/Contract")).default
+    const contractCount = await Contract.countDocuments({
+      clientId: id,
+      userId: session.user.id
+    })
 
-    // Delete the client
+    if (contractCount > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Cannot delete client "${client.name}". This client is referenced in ${contractCount} contract(s). Please delete or reassign those contracts first.`
+        },
+        { status: 400 }
+      )
+    }
+
+    // Check if client is used in any gate passes
+    const GatePass = (await import("@/models/GatePass")).default
+    const gatePassCount = await GatePass.countDocuments({
+      clientId: id,
+      userId: session.user.id
+    })
+
+    if (gatePassCount > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Cannot delete client "${client.name}". This client is referenced in ${gatePassCount} gate pass(es). Please delete those gate passes first.`
+        },
+        { status: 400 }
+      )
+    }
+
+    // All checks passed - safe to delete
     await Client.findOneAndDelete({ _id: id, userId: session.user.id })
 
     // Log activity
@@ -144,9 +175,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
         client: client.name,
         type: "client",
         userId: session.user.id,
-        metadata: { 
-          clientId: id, 
-          deletedItemsCount: deletedItems.deletedCount 
+        metadata: {
+          clientId: id
         },
       })
     } catch (activityError) {
@@ -155,8 +185,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
     return NextResponse.json({
       success: true,
-      message: `Client deleted successfully. ${deletedItems.deletedCount} associated items also deleted.`,
-      deletedItemsCount: deletedItems.deletedCount,
+      message: `Client "${client.name}" deleted successfully.`,
     })
   } catch (error) {
     console.error("Error deleting client:", error)

@@ -149,7 +149,7 @@ export async function DELETE(
     await connectDB()
     const { id } = await params
 
-    const contract = await Contract.findOneAndDelete({
+    const contract = await Contract.findOne({
       _id: id,
       userId: session.user.id,
     })
@@ -157,6 +157,47 @@ export async function DELETE(
     if (!contract) {
       return NextResponse.json({ success: false, error: "Contract not found" }, { status: 404 })
     }
+
+    // REFERENTIAL INTEGRITY CHECKS
+    // Check if contract has any production nodes
+    const ProductionNode = (await import("@/models/ProductionNode")).default
+    const productionNodeCount = await ProductionNode.countDocuments({
+      userId: session.user.id,
+      contractId: id
+    })
+
+    if (productionNodeCount > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Cannot delete contract "${contract.contractId}". This contract has ${productionNodeCount} production node(s) associated with it. Please delete those production records first.`
+        },
+        { status: 400 }
+      )
+    }
+
+    // Check if contract has any gate passes
+    const GatePass = (await import("@/models/GatePass")).default
+    const gatePassCount = await GatePass.countDocuments({
+      userId: session.user.id,
+      contractId: id
+    })
+
+    if (gatePassCount > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Cannot delete contract "${contract.contractId}". This contract has ${gatePassCount} gate pass(es) associated with it. Please delete those gate passes first.`
+        },
+        { status: 400 }
+      )
+    }
+
+    // All checks passed - safe to delete
+    await Contract.findOneAndDelete({
+      _id: id,
+      userId: session.user.id,
+    })
 
     // Log activity
     try {
@@ -173,11 +214,16 @@ export async function DELETE(
 
     return NextResponse.json({
       success: true,
-      message: "Contract deleted successfully",
+      message: `Contract "${contract.contractId}" deleted successfully.`,
     })
   } catch (error) {
     console.error("Error deleting contract:", error)
     return NextResponse.json({ success: false, error: "Internal server error" }, { status: 500 })
   }
 }
+
+
+
+
+
 

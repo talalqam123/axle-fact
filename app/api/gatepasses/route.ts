@@ -3,10 +3,9 @@ import { getSession } from "@/lib/auth"
 import connectDB from "@/lib/mongodb"
 import GatePass from "@/models/GatePass"
 import Contract from "@/models/Contract"
-import Item from "@/models/Item"
-import Inventory from "@/models/Inventory"
 import Activity from "@/models/Activity"
 import { generateGatePassId } from "@/lib/id-generator"
+import { processStockUpdate } from "@/lib/stock-management"
 import mongoose from "mongoose"
 
 // GET - Fetch all gate passes with optional search and pagination
@@ -120,6 +119,15 @@ export async function POST(request: NextRequest) {
 
     // Generate gate pass ID
     const gatePassId = await generateGatePassId()
+    
+    // Validate gate pass ID was generated
+    if (!gatePassId || gatePassId.trim() === "") {
+      await session1.abortTransaction()
+      return NextResponse.json(
+        { success: false, error: "Failed to generate gate pass ID" },
+        { status: 500 }
+      )
+    }
 
     // Get contract number if contractId is provided
     let contractNumber: string | undefined
@@ -157,7 +165,12 @@ export async function POST(request: NextRequest) {
 
     // If status is Approved, update inventory and contract
     if (status === "Approved") {
-      await processGatePassApproval(gatePass[0], session.user.id, session1)
+      await processStockUpdate(gatePass[0], session.user.id, session1)
+      
+      // Update contract if linked and type is OUT
+      if (gatePass[0].contractId && gatePass[0].type === "OUT") {
+        await updateContractDelivery(gatePass[0], session1)
+      }
     }
 
     await session1.commitTransaction()
@@ -192,82 +205,59 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: messages.join(", ") }, { status: 400 })
     }
 
-    return NextResponse.json({ success: false, error: "Internal server error" }, { status: 500 })
+    // Return specific error message for stock validation failures
+    if (error.message && error.message.includes("Stock validation failed") || error.message.includes("Insufficient stock")) {
+      return NextResponse.json({ success: false, error: error.message }, { status: 400 })
+    }
+
+    return NextResponse.json({ success: false, error: error.message || "Internal server error" }, { status: 500 })
   } finally {
     session1.endSession()
   }
 }
 
-// Helper function to process gate pass approval
-async function processGatePassApproval(
+// Helper function to update contract delivery quantities
+async function updateContractDelivery(
   gatePass: any,
-  userId: string,
   session: mongoose.ClientSession
 ) {
+  if (!gatePass.contractId || gatePass.type !== "OUT") {
+    return
+  }
+
+  const contract = await Contract.findById(gatePass.contractId).session(session)
+  if (!contract) {
+    return
+  }
+
   for (const item of gatePass.items) {
-    // Update inventory
-    const itemDoc = await Item.findById(item.itemId).session(session)
-    if (!itemDoc) continue
-
-    const currentStock = itemDoc.stockQuantity || 0
-    const newBalance =
-      gatePass.type === "IN"
-        ? currentStock + item.quantity
-        : Math.max(0, currentStock - item.quantity)
-
-    // Create inventory transaction
-    await Inventory.create(
-      [
-        {
-          itemId: item.itemId,
-          transactionType: gatePass.type,
-          quantity: item.quantity,
-          balance: newBalance,
-          reference: gatePass.gatePassId,
-          referenceType: "gatepass",
-          remarks: `${gatePass.type} - ${gatePass.clientName}`,
-          date: gatePass.date,
-          userId,
-        },
-      ],
-      { session }
+    const contractItem = contract.items.find(
+      (ci: any) => ci.itemId.toString() === item.itemId.toString()
     )
 
-    // Update item stock quantity
-    await Item.findByIdAndUpdate(
-      item.itemId,
-      { stockQuantity: newBalance },
-      { session }
-    )
-
-    // If linked to contract and type is OUT, update delivered quantity
-    if (gatePass.contractId && gatePass.type === "OUT") {
-      const contract = await Contract.findById(gatePass.contractId).session(session)
-      if (contract) {
-        const contractItem = contract.items.find(
-          (ci: any) => ci.itemId.toString() === item.itemId.toString()
-        )
-
-        if (contractItem) {
-          contractItem.deliveredQty += item.quantity
-          contractItem.remainingQty = Math.max(
-            0,
-            contractItem.quantity - contractItem.deliveredQty
-          )
-
-          // Check if all items are fully delivered
-          const allDelivered = contract.items.every(
-            (ci: any) => ci.remainingQty === 0
-          )
-
-          if (allDelivered && contract.status === "Active") {
-            contract.status = "Completed"
-          }
-
-          await contract.save({ session })
-        }
-      }
+    if (contractItem) {
+      contractItem.deliveredQty += item.quantity
+      contractItem.remainingQty = Math.max(
+        0,
+        contractItem.quantity - contractItem.deliveredQty
+      )
     }
   }
+
+  // Check if all items are fully delivered
+  const allDelivered = contract.items.every(
+    (ci: any) => ci.remainingQty === 0
+  )
+
+  if (allDelivered && contract.status === "Active") {
+    contract.status = "Completed"
+  }
+
+  await contract.save({ session })
 }
+
+
+
+
+
 

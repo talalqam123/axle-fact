@@ -245,10 +245,10 @@ export function AddContractModal({ isOpen, onClose }: { isOpen: boolean; onClose
                       <div>
                         <Label className="text-gray-400 text-xs">Unit</Label>
                         <Input
-                          value={item.unit}
-                          onChange={(e) => handleItemChange(index, "unit", e.target.value)}
-                          className="bg-white/5 border-white/20 text-white text-sm h-8"
-                          placeholder="pieces"
+                          value={item.unit || ""}
+                          disabled
+                          className="bg-white/5 border-white/20 text-gray-400 text-sm h-8"
+                          placeholder="Auto-filled from item"
                         />
                       </div>
                     </div>
@@ -324,7 +324,7 @@ export function AddContractModal({ isOpen, onClose }: { isOpen: boolean; onClose
 
 // Add Gate Pass Modal  
 export function AddGatePassModal({ isOpen, onClose }: { isOpen: boolean; onClose: (success?: boolean) => void }) {
-  const { clients, items, contracts, addGatePass, refreshGatePasses, refreshDashboard } = useData()
+  const { clients, items, rawMaterials, contracts, addGatePass, refreshGatePasses, refreshDashboard } = useData()
   const [formData, setFormData] = useState({
     type: "OUT",
     clientId: "",
@@ -362,7 +362,7 @@ export function AddGatePassModal({ isOpen, onClose }: { isOpen: boolean; onClose
   const handleAddItem = () => {
     setGatePassItems([
       ...gatePassItems,
-      { itemId: "", itemName: "", quantity: 0, rate: 0, unit: "" },
+      { itemType: "item", itemId: "", itemName: "", category: "", quantity: 0, rate: 0, unit: "" },
     ])
   }
 
@@ -374,12 +374,32 @@ export function AddGatePassModal({ isOpen, onClose }: { isOpen: boolean; onClose
     const updatedItems = [...gatePassItems]
     updatedItems[index] = { ...updatedItems[index], [field]: value }
 
-    if (field === "itemId") {
-      const selectedItem = items.find((item: any) => item._id === value)
-      if (selectedItem) {
-        updatedItems[index].itemName = selectedItem.name
-        updatedItems[index].rate = selectedItem.price
-        updatedItems[index].unit = selectedItem.unit || "pieces"
+    if (field === "itemType") {
+      // Reset item selection when type changes
+      updatedItems[index].itemId = ""
+      updatedItems[index].itemName = ""
+      updatedItems[index].category = ""
+      updatedItems[index].rate = 0
+      updatedItems[index].unit = ""
+    } else if (field === "itemId") {
+      const itemType = updatedItems[index].itemType || "item"
+      
+      if (itemType === "item") {
+        const selectedItem = items.find((item: any) => item._id === value)
+        if (selectedItem) {
+          updatedItems[index].itemName = selectedItem.name
+          updatedItems[index].category = selectedItem.category
+          updatedItems[index].rate = selectedItem.price
+          updatedItems[index].unit = selectedItem.unit || "pieces"
+        }
+      } else if (itemType === "rawMaterial") {
+        const selectedRawMaterial = rawMaterials.find((rm: any) => rm._id === value)
+        if (selectedRawMaterial) {
+          updatedItems[index].itemName = selectedRawMaterial.name
+          updatedItems[index].category = selectedRawMaterial.category
+          updatedItems[index].rate = selectedRawMaterial.price
+          updatedItems[index].unit = selectedRawMaterial.unit || "pieces"
+        }
       }
     }
 
@@ -407,8 +427,8 @@ export function AddGatePassModal({ isOpen, onClose }: { isOpen: boolean; onClose
     }
 
     for (const item of gatePassItems) {
-      if (!item.itemId || !item.quantity || item.quantity <= 0) {
-        toast.error("Error", "All items must have valid item and quantity")
+      if (!item.itemType || !item.itemId || !item.quantity || item.quantity <= 0) {
+        toast.error("Error", "All items must have valid type, item, and quantity")
         return
       }
     }
@@ -441,8 +461,8 @@ export function AddGatePassModal({ isOpen, onClose }: { isOpen: boolean; onClose
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Create Gate Pass">
-      <form onSubmit={handleSubmit} className="space-y-4 max-h-[70vh] overflow-y-auto">
+    <Modal isOpen={isOpen} onClose={onClose} title="Create Gate Pass" wide>
+      <form onSubmit={handleSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto">
         <div className="grid grid-cols-2 gap-4">
           <div>
             <Label className="text-gray-300">Type *</Label>
@@ -562,66 +582,150 @@ export function AddGatePassModal({ isOpen, onClose }: { isOpen: boolean; onClose
               No items added. Click "Add Item" to add items to this gate pass.
             </div>
           ) : (
-            <div className="space-y-3 max-h-60 overflow-y-auto">
+            <div className="space-y-3 max-h-96 overflow-y-auto">
               {gatePassItems.map((item, index) => (
-                <div key={index} className="p-3 bg-white/5 rounded-lg border border-white/10 space-y-2">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1 grid grid-cols-2 gap-2">
+                <div key={index} className="p-4 bg-white/5 rounded-lg border border-white/10 space-y-3">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 grid grid-cols-4 gap-3">
+                      {/* Item Type */}
                       <div>
-                        <Label className="text-gray-400 text-xs">Item</Label>
-                        <Select value={item.itemId} onValueChange={(value) => handleItemChange(index, "itemId", value)}>
-                          <SelectTrigger className="bg-white/5 border-white/20 text-white text-sm h-8">
-                            <SelectValue placeholder="Select item" />
+                        <Label className="text-gray-400 text-xs mb-1 block">Type *</Label>
+                        <Select 
+                          value={item.itemType || "item"} 
+                          onValueChange={(value) => handleItemChange(index, "itemType", value)}
+                        >
+                          <SelectTrigger className="bg-white/5 border-white/20 text-white text-sm h-9">
+                            <SelectValue />
                           </SelectTrigger>
                           <SelectContent className="bg-slate-800 border-white/20">
-                            {items.filter((i: any) => i.status === "Active").map((i: any) => (
-                              <SelectItem key={i._id} value={i._id}>
-                                {i.name}
-                              </SelectItem>
-                            ))}
+                            <SelectItem value="item">Finished Product</SelectItem>
+                            <SelectItem value="rawMaterial">Raw Material</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
-                      <div>
-                        <Label className="text-gray-400 text-xs">Quantity</Label>
-                        <Input
-                          type="number"
-                          value={item.quantity}
-                          onChange={(e) => handleItemChange(index, "quantity", parseFloat(e.target.value) || 0)}
-                          className="bg-white/5 border-white/20 text-white text-sm h-8"
-                          placeholder="0"
-                        />
+                      
+                      {/* Item Selection */}
+                      <div className="col-span-2">
+                        <Label className="text-gray-400 text-xs mb-1 block">
+                          {(item.itemType || "item") === "item" ? "Finished Product" : "Raw Material"} *
+                        </Label>
+                        <Select value={item.itemId} onValueChange={(value) => handleItemChange(index, "itemId", value)}>
+                          <SelectTrigger className="bg-white/5 border-white/20 text-white text-sm h-9">
+                            <SelectValue placeholder={`Select ${(item.itemType || "item") === "item" ? "finished product" : "raw material"}`} />
+                          </SelectTrigger>
+                          <SelectContent className="bg-slate-800 border-white/20 max-h-60">
+                            {/* Finished Products */}
+                            {(item.itemType || "item") === "item" && (
+                              <>
+                                <div className="px-2 py-1.5 text-xs font-semibold text-purple-400 bg-purple-500/10 border-b border-white/10">
+                                  Finished Products
+                                </div>
+                                {items.filter((i: any) => i.status === "Active").map((i: any) => (
+                                  <SelectItem key={i._id} value={i._id} className="text-white">
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                                      <span>{i.name}</span>
+                                      <span className="text-xs text-gray-400">({i.category})</span>
+                                    </div>
+                                  </SelectItem>
+                                ))}
+                              </>
+                            )}
+                            
+                            {/* Raw Materials */}
+                            {(item.itemType || "item") === "rawMaterial" && (
+                              <>
+                                <div className="px-2 py-1.5 text-xs font-semibold text-blue-400 bg-blue-500/10 border-b border-white/10">
+                                  Raw Materials
+                                </div>
+                                {rawMaterials.filter((rm: any) => rm.status === "Active").map((rm: any) => (
+                                  <SelectItem key={rm._id} value={rm._id} className="text-white">
+                                    <div className="flex items-center gap-2">
+                                      <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                                      <span>{rm.name}</span>
+                                      <span className="text-xs text-gray-400">({rm.category})</span>
+                                    </div>
+                                  </SelectItem>
+                                ))}
+                              </>
+                            )}
+                            
+                            {/* Empty state */}
+                            {(() => {
+                              const itemType = item.itemType || "item"
+                              const isEmpty = itemType === "item" 
+                                ? items.filter((i: any) => i.status === "Active").length === 0
+                                : rawMaterials.filter((rm: any) => rm.status === "Active").length === 0
+                              
+                              if (isEmpty) {
+                                return (
+                                  <div className="text-gray-400 text-sm text-center py-4">
+                                    No {itemType === "item" ? "finished products" : "raw materials"} available
+                                  </div>
+                                )
+                              }
+                              return null
+                            })()}
+                          </SelectContent>
+                        </Select>
                       </div>
+                      
+                      {/* Quantity */}
                       <div>
-                        <Label className="text-gray-400 text-xs">Rate</Label>
+                        <Label className="text-gray-400 text-xs mb-1 block">Quantity *</Label>
                         <Input
                           type="number"
                           step="0.01"
-                          value={item.rate}
-                          onChange={(e) => handleItemChange(index, "rate", parseFloat(e.target.value) || 0)}
-                          className="bg-white/5 border-white/20 text-white text-sm h-8"
-                          placeholder="0.00"
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-gray-400 text-xs">Unit</Label>
-                        <Input
-                          value={item.unit}
-                          onChange={(e) => handleItemChange(index, "unit", e.target.value)}
-                          className="bg-white/5 border-white/20 text-white text-sm h-8"
-                          placeholder="pieces"
+                          value={item.quantity}
+                          onChange={(e) => handleItemChange(index, "quantity", parseFloat(e.target.value) || 0)}
+                          className="bg-white/5 border-white/20 text-white text-sm h-9"
+                          placeholder="0"
                         />
                       </div>
                     </div>
+                    
                     <Button
                       type="button"
                       size="sm"
                       variant="ghost"
                       onClick={() => handleRemoveItem(index)}
-                      className="ml-2 text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                      className="text-red-400 hover:text-red-300 hover:bg-red-500/10 mt-6"
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
+                  </div>
+                  
+                  {/* Second Row: Rate, Unit (display only), Category */}
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <Label className="text-gray-400 text-xs mb-1 block">Rate *</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={item.rate}
+                        onChange={(e) => handleItemChange(index, "rate", parseFloat(e.target.value) || 0)}
+                        className="bg-white/5 border-white/20 text-white text-sm h-9"
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-gray-400 text-xs mb-1 block">Unit</Label>
+                      <Input
+                        value={item.unit || ""}
+                        disabled
+                        className="bg-white/5 border-white/20 text-gray-400 text-sm h-9"
+                        placeholder="Auto-filled from item"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-gray-400 text-xs mb-1 block">Category</Label>
+                      <Input
+                        value={item.category || ""}
+                        disabled
+                        className="bg-white/5 border-white/20 text-gray-400 text-sm h-9"
+                        placeholder="Auto-filled"
+                      />
+                    </div>
                   </div>
                 </div>
               ))}

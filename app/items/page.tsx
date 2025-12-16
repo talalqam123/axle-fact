@@ -58,24 +58,44 @@ interface Item {
 }
 
 export default function ItemManagement() {
-  const { items, loading, deleteItem: removeItem, searchItems, refreshDashboard } = useData()
+  const { items, rawMaterials, loading, deleteItem: removeItem, deleteRawMaterial, searchItems, searchRawMaterials, refreshDashboard } = useData()
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedView, setSelectedView] = useState("list")
+  const [filterType, setFilterType] = useState<"All" | "FinishedProduct" | "RawMaterial">("All")
   const [showAddModal, setShowAddModal] = useState(false)
   const [showViewModal, setShowViewModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
   const [selectedItem, setSelectedItem] = useState<Item | null>(null)
+  const [selectedItemType, setSelectedItemType] = useState<"RawMaterial" | "FinishedProduct">("FinishedProduct")
   const [deleteLoading, setDeleteLoading] = useState<string | null>(null)
 
-  // Use cached data with client-side search
-  const filteredItems = searchItems(searchTerm)
+  // Combine and filter items based on type
+  const getFilteredItems = () => {
+    let searchedItems: any[] = []
+    let searchedRawMaterials: any[] = []
+
+    if (filterType === "All" || filterType === "FinishedProduct") {
+      searchedItems = searchItems(searchTerm).map((item: any) => ({ ...item, itemType: "FinishedProduct" }))
+    }
+    
+    if (filterType === "All" || filterType === "RawMaterial") {
+      searchedRawMaterials = searchRawMaterials(searchTerm).map((item: any) => ({ ...item, itemType: "RawMaterial" }))
+    }
+
+    return [...searchedItems, ...searchedRawMaterials]
+  }
+
+  const filteredItems = getFilteredItems()
 
   // Calculate stats from filtered items
+  const allItems = [...items, ...rawMaterials]
   const stats = {
-    total: items.length,
-    inactive: items.filter((item: any) => item.status === "Inactive").length,
-    totalValue: items.reduce((sum: number, item: any) => sum + item.price, 0),
-    categories: new Set(items.map((item: any) => item.category)).size,
+    total: allItems.length,
+    finishedProducts: items.length,
+    rawMaterials: rawMaterials.length,
+    inactive: allItems.filter((item: any) => item.status === "Inactive").length,
+    totalValue: allItems.reduce((sum: number, item: any) => sum + item.price, 0),
+    categories: new Set(allItems.map((item: any) => item.category)).size,
   }
 
   // Handle modal close
@@ -84,24 +104,27 @@ export default function ItemManagement() {
   }
 
   // Handle view item
-  const handleViewItem = (item: Item) => {
+  const handleViewItem = (item: any) => {
     setSelectedItem(item)
+    setSelectedItemType(item.itemType || "FinishedProduct")
     setShowViewModal(true)
   }
 
   // Handle edit item
-  const handleEditItem = (item: Item) => {
+  const handleEditItem = (item: any) => {
     setSelectedItem(item)
+    setSelectedItemType(item.itemType || "FinishedProduct")
     setShowEditModal(true)
   }
 
   // Delete item
-  const handleDelete = async (itemId: string, itemName: string) => {
+  const handleDelete = async (itemId: string, itemName: string, itemType: "RawMaterial" | "FinishedProduct") => {
     if (!confirm(`Are you sure you want to delete ${itemName}?`)) return
 
     try {
       setDeleteLoading(itemId)
-      const response = await fetch(`/api/items/${itemId}`, {
+      const apiUrl = itemType === "RawMaterial" ? `/api/raw-materials/${itemId}` : `/api/items/${itemId}`
+      const response = await fetch(apiUrl, {
         method: "DELETE",
       })
 
@@ -109,15 +132,19 @@ export default function ItemManagement() {
 
       if (data.success) {
         // Remove from cache and refresh dashboard
-        removeItem(itemId)
+        if (itemType === "RawMaterial") {
+          deleteRawMaterial(itemId)
+        } else {
+          removeItem(itemId)
+        }
         refreshDashboard()
-        toast.success("Success", "Item deleted successfully")
+        toast.success("Success", `${itemType === "RawMaterial" ? "Raw material" : "Item"} deleted successfully`)
       } else {
-        toast.error("Error", data.error || "Failed to delete item")
+        toast.error("Error", data.error || "Failed to delete")
       }
     } catch (error) {
-      console.error("Error deleting item:", error)
-      toast.error("Error", "Failed to delete item")
+      console.error("Error deleting:", error)
+      toast.error("Error", "Failed to delete")
     } finally {
       setDeleteLoading(null)
     }
@@ -199,10 +226,11 @@ export default function ItemManagement() {
         </motion.div>
 
         {/* Stats Cards */}
-        <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-5 gap-6">
           {[
             { title: "Total Items", value: stats.total.toLocaleString(), icon: Package, color: "from-blue-500 to-cyan-600" },
-            { title: "Categories", value: stats.categories.toString(), icon: Tag, color: "from-purple-500 to-pink-600" },
+            { title: "Finished Products", value: stats.finishedProducts.toString(), icon: Box, color: "from-purple-500 to-pink-600" },
+            { title: "Raw Materials", value: stats.rawMaterials.toString(), icon: Building, color: "from-cyan-500 to-blue-600" },
             { title: "Inactive", value: stats.inactive.toString(), icon: BarChart3, color: "from-orange-500 to-red-600" },
             {
               title: "Total Value",
@@ -235,6 +263,24 @@ export default function ItemManagement() {
                 </CardContent>
               </Card>
             </motion.div>
+          ))}
+        </motion.div>
+
+        {/* Filter Tabs */}
+        <motion.div variants={itemVariants} className="flex gap-2">
+          {["All", "FinishedProduct", "RawMaterial"].map((type) => (
+            <Button
+              key={type}
+              onClick={() => setFilterType(type as any)}
+              variant={filterType === type ? "default" : "outline"}
+              className={
+                filterType === type
+                  ? "bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 border-0"
+                  : "border-white/20 text-white hover:bg-white/10 bg-transparent"
+              }
+            >
+              {type === "All" ? "All Items" : type === "FinishedProduct" ? "Finished Products" : "Raw Materials"}
+            </Button>
           ))}
         </motion.div>
 
@@ -317,6 +363,7 @@ export default function ItemManagement() {
                   <TableHeader>
                     <TableRow className="border-white/10 hover:bg-white/5">
                       <TableHead className="text-gray-300">Item</TableHead>
+                      <TableHead className="text-gray-300">Type</TableHead>
                       <TableHead className="text-gray-300">Category</TableHead>
                       <TableHead className="text-gray-300">Price</TableHead>
                       <TableHead className="text-gray-300">Status</TableHead>
@@ -348,7 +395,19 @@ export default function ItemManagement() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline" className="border-blue-500/30 text-blue-400 bg-blue-500/10">
+                          <Badge 
+                            variant="outline" 
+                            className={
+                              item.itemType === "RawMaterial"
+                                ? "border-blue-500/30 text-blue-400 bg-blue-500/10"
+                                : "border-purple-500/30 text-purple-400 bg-purple-500/10"
+                            }
+                          >
+                            {item.itemType === "RawMaterial" ? "Raw Material" : "Finished Product"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className="border-cyan-500/30 text-cyan-400 bg-cyan-500/10">
                             {item.category}
                           </Badge>
                         </TableCell>
@@ -395,7 +454,7 @@ export default function ItemManagement() {
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 className="text-red-400 hover:bg-red-500/10"
-                                onClick={() => handleDelete(item._id, item.name)}
+                                onClick={() => handleDelete(item._id, item.name, item.itemType)}
                                 disabled={deleteLoading === item._id}
                               >
                                 {deleteLoading === item._id ? (
@@ -524,14 +583,16 @@ export default function ItemManagement() {
       <ViewItemModal 
         isOpen={showViewModal} 
         onClose={() => setShowViewModal(false)} 
-        item={selectedItem} 
+        item={selectedItem}
+        itemType={selectedItemType}
       />
 
       {/* Edit Item Modal */}
       <EditItemModal 
         isOpen={showEditModal} 
         onClose={() => setShowEditModal(false)} 
-        item={selectedItem} 
+        item={selectedItem}
+        itemType={selectedItemType}
       />
     </div>
   )

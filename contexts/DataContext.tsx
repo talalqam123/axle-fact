@@ -34,6 +34,21 @@ interface Item {
   updatedAt: string
 }
 
+interface RawMaterial {
+  _id: string
+  name: string
+  category: string
+  price: number
+  unit: string
+  stockQuantity: number
+  reorderLevel: number
+  minStockLevel: number
+  status: string
+  description: string
+  createdAt: string
+  updatedAt: string
+}
+
 interface Contract {
   _id: string
   contractId: string
@@ -98,6 +113,7 @@ interface DashboardData {
 interface DataContextType {
   clients: Client[]
   items: Item[]
+  rawMaterials: RawMaterial[]
   contracts: Contract[]
   gatePasses: GatePass[]
   dashboard: DashboardData | null
@@ -106,23 +122,28 @@ interface DataContextType {
   refreshAll: () => Promise<void>
   refreshClients: () => Promise<void>
   refreshItems: () => Promise<void>
+  refreshRawMaterials: () => Promise<void>
   refreshContracts: () => Promise<void>
   refreshGatePasses: () => Promise<void>
   refreshDashboard: () => Promise<void>
   addClient: (client: Client) => void
   addItem: (item: Item) => void
+  addRawMaterial: (rawMaterial: RawMaterial) => void
   addContract: (contract: Contract) => void
   addGatePass: (gatePass: GatePass) => void
   updateClient: (id: string, client: Partial<Client>) => void
   updateItem: (id: string, item: Partial<Item>) => void
+  updateRawMaterial: (id: string, rawMaterial: Partial<RawMaterial>) => void
   updateContract: (id: string, contract: Partial<Contract>) => void
   updateGatePass: (id: string, gatePass: Partial<GatePass>) => void
   deleteClient: (id: string) => void
   deleteItem: (id: string) => void
+  deleteRawMaterial: (id: string) => void
   deleteContract: (id: string) => void
   deleteGatePass: (id: string) => void
   searchClients: (term: string) => Client[]
   searchItems: (term: string) => Item[]
+  searchRawMaterials: (term: string) => RawMaterial[]
   searchContracts: (term: string) => Contract[]
   searchGatePasses: (term: string) => GatePass[]
 }
@@ -133,6 +154,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
   const [clients, setClients] = useState<Client[]>([])
   const [items, setItems] = useState<Item[]>([])
+  const [rawMaterials, setRawMaterials] = useState<RawMaterial[]>([])
   const [contracts, setContracts] = useState<Contract[]>([])
   const [gatePasses, setGatePasses] = useState<GatePass[]>([])
   const [dashboard, setDashboard] = useState<DashboardData | null>(null)
@@ -167,6 +189,22 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err: any) {
       console.error("Error fetching items:", err)
+      setError(err.message)
+    }
+  }, [])
+
+  // Fetch all raw materials
+  const fetchRawMaterials = useCallback(async () => {
+    try {
+      const response = await fetch("/api/raw-materials?limit=1000")
+      const data = await response.json()
+      if (data.success) {
+        setRawMaterials(data.data)
+      } else {
+        throw new Error(data.error)
+      }
+    } catch (err: any) {
+      console.error("Error fetching raw materials:", err)
       setError(err.message)
     }
   }, [])
@@ -230,6 +268,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       await Promise.all([
         fetchClients(),
         fetchItems(),
+        fetchRawMaterials(),
         fetchContracts(),
         fetchGatePasses(),
         fetchDashboard(),
@@ -240,7 +279,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [user, fetchClients, fetchItems, fetchContracts, fetchGatePasses, fetchDashboard])
+  }, [user, fetchClients, fetchItems, fetchRawMaterials, fetchContracts, fetchGatePasses, fetchDashboard])
 
   // Fetch data when user logs in
   useEffect(() => {
@@ -250,6 +289,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       // Clear data on logout
       setClients([])
       setItems([])
+      setRawMaterials([])
       setContracts([])
       setGatePasses([])
       setDashboard(null)
@@ -267,6 +307,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const refreshItems = async () => {
     await fetchItems()
+  }
+
+  const refreshRawMaterials = async () => {
+    await fetchRawMaterials()
   }
 
   const refreshContracts = async () => {
@@ -290,6 +334,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setItems((prev) => [item, ...prev])
   }
 
+  const addRawMaterial = (rawMaterial: RawMaterial) => {
+    setRawMaterials((prev) => [rawMaterial, ...prev])
+  }
+
   const addContract = (contract: Contract) => {
     setContracts((prev) => [contract, ...prev])
   }
@@ -306,6 +354,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setItems((prev) => prev.map((item) => (item._id === id ? { ...item, ...updatedItem } : item)))
   }
 
+  const updateRawMaterial = (id: string, updatedRawMaterial: Partial<RawMaterial>) => {
+    setRawMaterials((prev) => prev.map((rawMaterial) => (rawMaterial._id === id ? { ...rawMaterial, ...updatedRawMaterial } : rawMaterial)))
+  }
+
   const updateContract = (id: string, updatedContract: Partial<Contract>) => {
     setContracts((prev) => prev.map((contract) => (contract._id === id ? { ...contract, ...updatedContract } : contract)))
   }
@@ -320,6 +372,10 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const deleteItem = (id: string) => {
     setItems((prev) => prev.filter((item) => item._id !== id))
+  }
+
+  const deleteRawMaterial = (id: string) => {
+    setRawMaterials((prev) => prev.filter((rawMaterial) => rawMaterial._id !== id))
   }
 
   const deleteContract = (id: string) => {
@@ -352,6 +408,16 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     )
   }
 
+  const searchRawMaterials = (term: string) => {
+    if (!term) return rawMaterials
+    const lowerTerm = term.toLowerCase()
+    return rawMaterials.filter(
+      (rawMaterial) =>
+        rawMaterial.name.toLowerCase().includes(lowerTerm) ||
+        rawMaterial.description.toLowerCase().includes(lowerTerm),
+    )
+  }
+
   const searchContracts = (term: string) => {
     if (!term) return contracts
     const lowerTerm = term.toLowerCase()
@@ -378,6 +444,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const value: DataContextType = {
     clients,
     items,
+    rawMaterials,
     contracts,
     gatePasses,
     dashboard,
@@ -386,23 +453,28 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     refreshAll,
     refreshClients,
     refreshItems,
+    refreshRawMaterials,
     refreshContracts,
     refreshGatePasses,
     refreshDashboard,
     addClient,
     addItem,
+    addRawMaterial,
     addContract,
     addGatePass,
     updateClient,
     updateItem,
+    updateRawMaterial,
     updateContract,
     updateGatePass,
     deleteClient,
     deleteItem,
+    deleteRawMaterial,
     deleteContract,
     deleteGatePass,
     searchClients,
     searchItems,
+    searchRawMaterials,
     searchContracts,
     searchGatePasses,
   }

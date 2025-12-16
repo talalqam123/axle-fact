@@ -86,3 +86,8 @@ const Inventory: Model<IInventory> = mongoose.models.Inventory || mongoose.model
 
 export default Inventory
 
+
+
+
+
+

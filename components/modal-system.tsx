@@ -6,6 +6,7 @@ import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, Loader2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { toast } from "@/components/toast-system"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -19,9 +20,10 @@ interface ModalProps {
   onClose: () => void
   title: string
   children: React.ReactNode
+  wide?: boolean
 }
 
-export function Modal({ isOpen, onClose, title, children }: ModalProps) {
+export function Modal({ isOpen, onClose, title, children, wide = false }: ModalProps) {
   return (
     <AnimatePresence>
       {isOpen && (
@@ -37,7 +39,9 @@ export function Modal({ isOpen, onClose, title, children }: ModalProps) {
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="relative bg-slate-900/95 backdrop-blur-xl border border-white/20 rounded-2xl p-6 w-full max-w-md mx-4 shadow-2xl"
+            className={`relative bg-slate-900/95 backdrop-blur-xl border border-white/20 rounded-2xl p-6 w-full mx-4 shadow-2xl ${
+              wide ? "max-w-5xl" : "max-w-md"
+            }`}
           >
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-bold text-white">{title}</h2>
@@ -467,14 +471,24 @@ export function EditClientModal({ isOpen, onClose, client }: { isOpen: boolean; 
   )
 }
 
-export function ViewItemModal({ isOpen, onClose, item }: { isOpen: boolean; onClose: () => void; item: any }) {
+export function ViewItemModal({ isOpen, onClose, item, itemType }: { isOpen: boolean; onClose: () => void; item: any; itemType?: "RawMaterial" | "FinishedProduct" }) {
   if (!item) return null
+  const currentItemType = itemType || "FinishedProduct"
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Item Details">
+    <Modal isOpen={isOpen} onClose={onClose} title={`${currentItemType === "RawMaterial" ? "Raw Material" : "Item"} Details`}>
       <div className="space-y-4">
         <div>
-          <Label className="text-gray-400 text-sm">Item Name</Label>
+          <Label className="text-gray-400 text-sm">Type</Label>
+          <p className="text-white font-medium mt-1">
+            <Badge className={currentItemType === "RawMaterial" ? "bg-blue-500/20 text-blue-400 border-blue-500/30" : "bg-purple-500/20 text-purple-400 border-purple-500/30"}>
+              {currentItemType === "RawMaterial" ? "Raw Material" : "Finished Product"}
+            </Badge>
+          </p>
+        </div>
+
+        <div>
+          <Label className="text-gray-400 text-sm">{currentItemType === "RawMaterial" ? "Raw Material Name" : "Item Name"}</Label>
           <p className="text-white font-medium mt-1">{item.name}</p>
         </div>
 
@@ -513,16 +527,18 @@ export function ViewItemModal({ isOpen, onClose, item }: { isOpen: boolean; onCl
   )
 }
 
-export function EditItemModal({ isOpen, onClose, item }: { isOpen: boolean; onClose: (success?: boolean) => void; item: any }) {
-  const { clients, refreshItems, refreshDashboard, refreshClients } = useData()
+export function EditItemModal({ isOpen, onClose, item, itemType }: { isOpen: boolean; onClose: (success?: boolean) => void; item: any; itemType?: "RawMaterial" | "FinishedProduct" }) {
+  const { clients, refreshItems, refreshRawMaterials, refreshDashboard, refreshClients } = useData()
   const [formData, setFormData] = useState({
     name: item?.name || "",
     category: item?.category?.toLowerCase() || "",
     price: item?.price?.toString() || "",
+    unit: item?.unit || "pieces",
     description: item?.description || "",
     status: item?.status || "Active",
   })
   const [loading, setLoading] = useState(false)
+  const currentItemType = itemType || "FinishedProduct"
 
   // Refresh clients list when modal opens to ensure we have the latest data
   useEffect(() => {
@@ -538,6 +554,7 @@ export function EditItemModal({ isOpen, onClose, item }: { isOpen: boolean; onCl
         name: item.name || "",
         category: item.category?.toLowerCase() || "",
         price: item.price?.toString() || "",
+        unit: item.unit || "pieces",
         description: item.description || "",
         status: item.status || "Active",
       })
@@ -549,31 +566,36 @@ export function EditItemModal({ isOpen, onClose, item }: { isOpen: boolean; onCl
     setLoading(true)
 
     try {
-      const response = await fetch(`/api/items/${item._id}`, {
+      const apiUrl = currentItemType === "RawMaterial" ? `/api/raw-materials/${item._id}` : `/api/items/${item._id}`
+      const response = await fetch(apiUrl, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...formData,
+          name: formData.name,
           category: formData.category.charAt(0).toUpperCase() + formData.category.slice(1),
           price: parseFloat(formData.price) || 0,
+          unit: formData.unit,
+          description: formData.description,
+          status: formData.status,
         }),
       })
 
       const result = await response.json()
 
       if (result.success) {
-        toast.success("Success", "Item updated successfully!")
+        const successMessage = currentItemType === "RawMaterial" ? "Raw material updated successfully!" : "Item updated successfully!"
+        toast.success("Success", successMessage)
         await Promise.all([
-          refreshItems(),
+          currentItemType === "RawMaterial" ? refreshRawMaterials() : refreshItems(),
           refreshDashboard()
         ])
         onClose(true)
       } else {
-        toast.error("Error", result.error || "Failed to update item")
+        toast.error("Error", result.error || "Failed to update")
       }
     } catch (error) {
-      console.error("Error updating item:", error)
-      toast.error("Error", "Failed to update item")
+      console.error("Error updating:", error)
+      toast.error("Error", "Failed to update")
     } finally {
       setLoading(false)
     }
@@ -582,19 +604,32 @@ export function EditItemModal({ isOpen, onClose, item }: { isOpen: boolean; onCl
   if (!item) return null
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Edit Item">
+    <Modal isOpen={isOpen} onClose={onClose} title={`Edit ${currentItemType === "RawMaterial" ? "Raw Material" : "Finished Product"}`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <Label className="text-gray-300">Item Name</Label>
+          <Label className="text-gray-300">Type</Label>
+          <Select value={currentItemType} disabled>
+            <SelectTrigger className="bg-white/5 border-white/20 text-white/50 mt-1" disabled>
+              <SelectValue placeholder="Select type" />
+            </SelectTrigger>
+            <SelectContent className="bg-slate-800 border-white/20">
+              <SelectItem value="FinishedProduct">Finished Product</SelectItem>
+              <SelectItem value="RawMaterial">Raw Material</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div>
+          <Label className="text-gray-300">{currentItemType === "RawMaterial" ? "Raw Material Name" : "Item Name"}</Label>
           <Input
             value={formData.name}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
             className="bg-white/5 border-white/20 text-white mt-1"
-            placeholder="Enter item name"
+            placeholder={currentItemType === "RawMaterial" ? "Enter raw material name" : "Enter item name"}
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-3 gap-4">
           <div>
             <Label className="text-gray-300">Category</Label>
             <Select value={formData.category} onValueChange={(value) => setFormData({ ...formData, category: value })}>
@@ -616,6 +651,32 @@ export function EditItemModal({ isOpen, onClose, item }: { isOpen: boolean; onCl
               className="bg-white/5 border-white/20 text-white mt-1"
               placeholder="$0.00"
             />
+          </div>
+          <div>
+            <Label className="text-gray-300">Unit *</Label>
+            <Select value={formData.unit} onValueChange={(value) => setFormData({ ...formData, unit: value })}>
+              <SelectTrigger className="bg-white/5 border-white/20 text-white mt-1">
+                <SelectValue placeholder="Select unit" />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-800 border-white/20">
+                <SelectItem value="pieces">Pieces</SelectItem>
+                <SelectItem value="kg">Kilograms (kg)</SelectItem>
+                <SelectItem value="g">Grams (g)</SelectItem>
+                <SelectItem value="tons">Tons</SelectItem>
+                <SelectItem value="liters">Liters</SelectItem>
+                <SelectItem value="ml">Milliliters (ml)</SelectItem>
+                <SelectItem value="meters">Meters</SelectItem>
+                <SelectItem value="cm">Centimeters (cm)</SelectItem>
+                <SelectItem value="mm">Millimeters (mm)</SelectItem>
+                <SelectItem value="sqft">Square Feet (sqft)</SelectItem>
+                <SelectItem value="sqm">Square Meters (sqm)</SelectItem>
+                <SelectItem value="boxes">Boxes</SelectItem>
+                <SelectItem value="packets">Packets</SelectItem>
+                <SelectItem value="bundles">Bundles</SelectItem>
+                <SelectItem value="rolls">Rolls</SelectItem>
+                <SelectItem value="sheets">Sheets</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
@@ -663,7 +724,7 @@ export function EditItemModal({ isOpen, onClose, item }: { isOpen: boolean; onCl
                 Updating...
               </>
             ) : (
-              "Update Item"
+              currentItemType === "RawMaterial" ? "Update Raw Material" : "Update Item"
             )}
           </Button>
         </div>
@@ -673,11 +734,13 @@ export function EditItemModal({ isOpen, onClose, item }: { isOpen: boolean; onCl
 }
 
 export function AddItemModal({ isOpen, onClose }: { isOpen: boolean; onClose: (success?: boolean) => void }) {
-  const { clients, refreshItems, addItem, refreshDashboard, refreshClients } = useData()
+  const { clients, refreshItems, addItem, refreshRawMaterials, addRawMaterial, refreshDashboard, refreshClients } = useData()
   const [formData, setFormData] = useState({
+    itemType: "FinishedProduct",
     name: "",
     category: "",
     price: "",
+    unit: "pieces",
     description: "",
   })
   const [loading, setLoading] = useState(false)
@@ -695,57 +758,78 @@ export function AddItemModal({ isOpen, onClose }: { isOpen: boolean; onClose: (s
     setLoading(true)
 
     try {
-      const response = await fetch("/api/items", {
+      const apiUrl = formData.itemType === "RawMaterial" ? "/api/raw-materials" : "/api/items"
+      const response = await fetch(apiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...formData,
+          name: formData.name,
           category: formData.category.charAt(0).toUpperCase() + formData.category.slice(1),
           price: parseFloat(formData.price) || 0,
+          unit: formData.unit,
+          description: formData.description,
         }),
       })
 
       const result = await response.json()
 
       if (result.success) {
-        toast.success("Success", "Item added successfully!")
-        setFormData({ name: "", category: "", price: "", description: "" })
+        const successMessage = formData.itemType === "RawMaterial" ? "Raw material added successfully!" : "Item added successfully!"
+        toast.success("Success", successMessage)
+        setFormData({ itemType: "FinishedProduct", name: "", category: "", price: "", unit: "pieces", description: "" })
         
         // Optimistically add to cache for instant UI update
-        addItem(result.data)
+        if (formData.itemType === "RawMaterial") {
+          addRawMaterial(result.data)
+        } else {
+          addItem(result.data)
+        }
         
         // Then refresh from server to ensure sync
         await Promise.all([
-          refreshItems(),
+          formData.itemType === "RawMaterial" ? refreshRawMaterials() : refreshItems(),
           refreshDashboard() // Dashboard shows item metrics
         ])
         
         onClose(true)
       } else {
-        toast.error("Error", result.error || "Failed to add item")
+        toast.error("Error", result.error || "Failed to add")
       }
     } catch (error) {
-      console.error("Error adding item:", error)
-      toast.error("Error", "Failed to add item")
+      console.error("Error adding:", error)
+      toast.error("Error", "Failed to add")
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Add New Item">
+    <Modal isOpen={isOpen} onClose={onClose} title={`Add New ${formData.itemType === "RawMaterial" ? "Raw Material" : "Finished Product"}`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <Label className="text-gray-300">Item Name</Label>
+          <Label className="text-gray-300">Type</Label>
+          <Select value={formData.itemType} onValueChange={(value) => setFormData({ ...formData, itemType: value })}>
+            <SelectTrigger className="bg-white/5 border-white/20 text-white mt-1">
+              <SelectValue placeholder="Select type" />
+            </SelectTrigger>
+            <SelectContent className="bg-slate-800 border-white/20">
+              <SelectItem value="FinishedProduct">Finished Product</SelectItem>
+              <SelectItem value="RawMaterial">Raw Material</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div>
+          <Label className="text-gray-300">{formData.itemType === "RawMaterial" ? "Raw Material Name" : "Item Name"}</Label>
           <Input
             value={formData.name}
             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
             className="bg-white/5 border-white/20 text-white mt-1"
-            placeholder="Enter item name"
+            placeholder={formData.itemType === "RawMaterial" ? "Enter raw material name" : "Enter item name"}
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-3 gap-4">
           <div>
             <Label className="text-gray-300">Category</Label>
             <Select value={formData.category} onValueChange={(value) => setFormData({ ...formData, category: value })}>
@@ -767,6 +851,32 @@ export function AddItemModal({ isOpen, onClose }: { isOpen: boolean; onClose: (s
               className="bg-white/5 border-white/20 text-white mt-1"
               placeholder="$0.00"
             />
+          </div>
+          <div>
+            <Label className="text-gray-300">Unit *</Label>
+            <Select value={formData.unit} onValueChange={(value) => setFormData({ ...formData, unit: value })}>
+              <SelectTrigger className="bg-white/5 border-white/20 text-white mt-1">
+                <SelectValue placeholder="Select unit" />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-800 border-white/20">
+                <SelectItem value="pieces">Pieces</SelectItem>
+                <SelectItem value="kg">Kilograms (kg)</SelectItem>
+                <SelectItem value="g">Grams (g)</SelectItem>
+                <SelectItem value="tons">Tons</SelectItem>
+                <SelectItem value="liters">Liters</SelectItem>
+                <SelectItem value="ml">Milliliters (ml)</SelectItem>
+                <SelectItem value="meters">Meters</SelectItem>
+                <SelectItem value="cm">Centimeters (cm)</SelectItem>
+                <SelectItem value="mm">Millimeters (mm)</SelectItem>
+                <SelectItem value="sqft">Square Feet (sqft)</SelectItem>
+                <SelectItem value="sqm">Square Meters (sqm)</SelectItem>
+                <SelectItem value="boxes">Boxes</SelectItem>
+                <SelectItem value="packets">Packets</SelectItem>
+                <SelectItem value="bundles">Bundles</SelectItem>
+                <SelectItem value="rolls">Rolls</SelectItem>
+                <SelectItem value="sheets">Sheets</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
@@ -801,7 +911,7 @@ export function AddItemModal({ isOpen, onClose }: { isOpen: boolean; onClose: (s
                 Adding...
               </>
             ) : (
-              "Add Item"
+              formData.itemType === "RawMaterial" ? "Add Raw Material" : "Add Item"
             )}
           </Button>
         </div>

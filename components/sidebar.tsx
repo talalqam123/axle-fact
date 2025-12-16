@@ -6,7 +6,7 @@ import { motion } from "framer-motion"
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutDashboard, Users, Package, Settings, ChevronRight, Zap, Menu, X, LogOut, FileText, ClipboardList, Warehouse } from "lucide-react"
+import { LayoutDashboard, Users, Package, Settings, ChevronRight, Zap, Menu, X, LogOut, FileText, ClipboardList, Warehouse, Factory, BookOpen, UserCog, Calendar, BarChart3 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useAuth } from "@/hooks/use-auth"
@@ -46,6 +46,36 @@ const navigation = [
     name: "Inventory",
     href: "/inventory",
     icon: Warehouse,
+    badge: null,
+  },
+  {
+    name: "Stock Management",
+    href: "/stock-management",
+    icon: BarChart3,
+    badge: null,
+  },
+  {
+    name: "Item Recipes",
+    href: "/recipes",
+    icon: BookOpen,
+    badge: null,
+  },
+  {
+    name: "Production",
+    href: "/production",
+    icon: Factory,
+    badge: null,
+  },
+  {
+    name: "HRM",
+    href: "/hrm",
+    icon: UserCog,
+    badge: null,
+  },
+  {
+    name: "Attendance",
+    href: "/attendance",
+    icon: Calendar,
     badge: null,
   },
   {
@@ -116,11 +146,10 @@ export function Sidebar() {
               <div className="relative">
                 <Link
                   href={item.href}
-                  className={`flex items-center gap-3 px-3 py-3 rounded-xl transition-all group w-full ${
-                    pathname === item.href || pathname.startsWith(item.href + "/")
+                  className={`flex items-center gap-3 px-3 py-3 rounded-xl transition-all group w-full ${pathname === item.href || pathname.startsWith(item.href + "/")
                       ? "bg-gradient-to-r from-purple-600/20 to-cyan-600/20 text-white border border-purple-500/30"
                       : "text-gray-400 hover:text-white hover:bg-white/5"
-                  }`}
+                    }`}
                 >
                   <item.icon className="w-5 h-5 flex-shrink-0" />
                   {!isCollapsed && (
@@ -142,9 +171,8 @@ export function Sidebar() {
                     className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-white/10 transition-colors"
                   >
                     <ChevronRight
-                      className={`w-4 h-4 text-gray-400 transition-transform ${
-                        expandedItems.includes(item.name) ? "rotate-90" : ""
-                      }`}
+                      className={`w-4 h-4 text-gray-400 transition-transform ${expandedItems.includes(item.name) ? "rotate-90" : ""
+                        }`}
                     />
                   </button>
                 )}
@@ -164,11 +192,10 @@ export function Sidebar() {
                   <Link
                     key={child.name}
                     href={child.href}
-                    className={`block px-3 py-2 text-sm rounded-lg transition-colors ${
-                      pathname === child.href
+                    className={`block px-3 py-2 text-sm rounded-lg transition-colors ${pathname === child.href
                         ? "text-white bg-white/10"
                         : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-                    }`}
+                      }`}
                   >
                     {child.name}
                   </Link>
